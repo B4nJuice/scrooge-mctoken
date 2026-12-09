@@ -60,6 +60,7 @@ declare module 'claude-code' {
       usage: Shaped<Usage | null>
       message: string
       busy: boolean
+      hidden: boolean
     }
   }
 }

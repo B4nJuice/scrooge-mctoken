@@ -52,11 +52,11 @@ A project-level hook stops the architect from editing source files itself, so th
 | [**Sculta**](https://github.com/wrong-nebula/sculta) | 3D modelling for agents: parts, booleans, STL/STEP/GLB export, previews | MCP server + skill |
 | [**Obscura**](https://github.com/h4ckf0r0day/obscura) | Lightweight Rust headless browser for agents: fetch, JS rendering, scraping | MCP server + [skill](https://github.com/FelipeOFF/obscura-skill) |
 | [**ccusage**](https://github.com/ryoppippi/ccusage) | Measures real Claude token use from local logs (no telemetry: `DO_NOT_TRACK=1`) | `scrooge usage` and the panel |
-| **Scrooge panel** (this repo) | Live side panel, slash commands, toasts | Claude Code plugin |
+| **Scrooge panel** (this repo) | Live overlay above the prompt, slash commands, toasts | Claude Code plugin |
 
 - **Per project by default:** plugins and MCP servers are registered with `--scope project`, and hooks go into `.claude/settings.json`. `scrooge uninstall` removes all of it.
 - **Global when you want:** `scrooge install --global` puts the toolkit in `~/.claude` for every session (backup kept), and `scrooge uninstall --global` restores your settings exactly.
-- **Toggle any tool:** `scrooge tools enable|disable <id> [--global]`, `/scrooge-tool` in Claude Code, or the panel's buttons. `scrooge install --no-tools` skips the toolkit.
+- **Toggle any tool:** `scrooge tools enable|disable <id> [--global]`, or `/scrooge-tool` in Claude Code. `scrooge install --no-tools` skips the toolkit.
 - Upstream skills (Sculta, Obscura) are downloaded at install time rather than copied into this repo, so they stay current and keep their own licenses.
 
 > [!NOTE]
@@ -66,11 +66,12 @@ A project-level hook stops the architect from editing source files itself, so th
 
 The `panel` tool installs a Claude Code plugin (in [`plugin/`](plugin/)).
 
-- **`/scrooge`** opens a live side panel with:
-  - the running delegation and each command the free coder runs (✓/✗);
+- **A live overlay above the prompt**, always on (`/scrooge` hides or shows it):
+  - the coder model and its fallbacks, edit guard, proxy state;
+  - the running delegation: elapsed time, steps, tokens, last command (✓/✗), rate-limits;
   - tokens today: Claude, read by ccusage, versus the free coder;
-  - providers and keys, rate-limit hits, safety warnings;
-  - the toolkit, with on/off buttons, and an edit-guard toggle.
+  - safety warnings, plus refresh, guard and hide buttons.
+  Providers and the toolkit: `/scrooge providers`, `/scrooge tools`.
 - **Slash commands:**
   - `/scrooge status|tools|providers|models|health|last|usage`
   - `/scrooge-switch <model>`
@@ -79,7 +80,7 @@ The `panel` tool installs a Claude Code plugin (in [`plugin/`](plugin/)).
   - `/scrooge-key`, which tells you how to enter a key hidden, never in the chat.
 - **Toasts** when a delegation finishes, fails, or hits the free quota.
 
-The panel reads `scrooge status --json` and polls `.scrooge/live.json` every 2 s. A run's history goes to `~/.config/scrooge-mctoken/history.jsonl`.
+The overlay reads `scrooge status --json` and polls `.scrooge/live.json` every 2 s. A run's history goes to `~/.config/scrooge-mctoken/history.jsonl`.
 
 ## Install
 

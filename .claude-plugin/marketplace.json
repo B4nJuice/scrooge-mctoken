@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "scrooge-mctoken",
-      "description": "Live panel, slash commands and toasts for Scrooge McToken: delegation progress, tokens, providers, toolkit.",
+      "description": "Live overlay, slash commands and toasts for Scrooge McToken: delegation progress, tokens, providers, toolkit.",
       "source": "./plugin",
       "category": "productivity"
     }

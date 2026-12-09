@@ -1,11 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-const PANE = {
-  plugin: 'scrooge-mctoken',
-  component: 'Pane',
-  requestId: 'scrooge',
-  props: { title: 'Scrooge McToken', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
-} as const
+const BAND = { plugin: 'scrooge-mctoken', component: 'AbovePrompt', props: { hasSurvey: false } } as const
 
 const STATUS = {
   version: '0.1.0',
@@ -19,7 +14,7 @@ const STATUS = {
   today: { runs: 2, ok: 2, rate_limited: 1, coder_tokens_in: 120000, coder_tokens_out: 3000 },
 }
 
-test('the panel shows the coder chain, live commands, tokens and tools', async ($, on) => {
+test('the overlay shows the coder, the live delegation and today\'s tokens, and /scrooge hides it', async ($, on) => {
   on('clock.now', () => ({ value: 10_000 }))
   on('clock.every', () => ({ value: undefined }))
   on('command.register', () => ({ value: { command: 'x' } }))
@@ -32,13 +27,16 @@ test('the panel shows the coder chain, live commands, tokens and tools', async (
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   for (let i = 0; i < 50; i++) await Promise.resolve() // let the void refresh() land
   for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
+    const ui = await $.ui.mount({ ...BAND, surface })
     expect(await ui.find({ type: 'Text', text: /nemotron-3-ultra/ })).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /pytest -q/ }))?.text).toContain('✓')
     expect((await ui.find({ type: 'Text', text: /Free coder/ }))?.text).toContain('120k in')
-    expect(await ui.find({ type: 'Text', text: /rtk/ })).toBeDefined()
     await ui.unmount()
   }
+  expect((await $.command.run({ command: 'scrooge', args: '' })).text).toContain('hidden')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Free coder/ })).toBeUndefined()
+  await ui.unmount()
 })
 
 test('/scrooge-key never asks for the key in the chat', async ($, on) => {
