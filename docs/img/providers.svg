@@ -1,0 +1,101 @@
+<svg class="rich-terminal" viewBox="0 0 1385 318.4" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff") format("woff");
+        font-style: normal;
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Bold"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff") format("woff");
+        font-style: bold;
+        font-weight: 700;
+    }
+
+    .terminal-2859007979-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-2859007979-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-2859007979-r1 { fill: #e5c07b;font-weight: bold }
+.terminal-2859007979-r2 { fill: #c5c8c6 }
+.terminal-2859007979-r3 { fill: #c5c8c6;font-weight: bold }
+.terminal-2859007979-r4 { fill: #98a84b }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-2859007979-clip-terminal">
+      <rect x="0" y="0" width="1365.3999999999999" height="267.4" />
+    </clipPath>
+    <clipPath id="terminal-2859007979-line-0">
+    <rect x="0" y="1.5" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-1">
+    <rect x="0" y="25.9" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-2">
+    <rect x="0" y="50.3" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-3">
+    <rect x="0" y="74.7" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-4">
+    <rect x="0" y="99.1" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-5">
+    <rect x="0" y="123.5" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-6">
+    <rect x="0" y="147.9" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-7">
+    <rect x="0" y="172.3" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-8">
+    <rect x="0" y="196.7" width="1366.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2859007979-line-9">
+    <rect x="0" y="221.1" width="1366.4" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#292929" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="1383" height="316.4" rx="8"/><text class="terminal-2859007979-title" fill="#c5c8c6" text-anchor="middle" x="691" y="27">scrooge</text>
+            <g transform="translate(26,22)">
+            <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
+            <circle cx="22" cy="0" r="7" fill="#febc2e"/>
+            <circle cx="44" cy="0" r="7" fill="#28c840"/>
+            </g>
+        
+    <g transform="translate(9, 41)" clip-path="url(#terminal-2859007979-clip-terminal)">
+    
+    <g class="terminal-2859007979-matrix">
+    <text class="terminal-2859007979-r1" x="0" y="20" textLength="231.8" clip-path="url(#terminal-2859007979-line-0)">$&#160;scrooge&#160;providers</text><text class="terminal-2859007979-r2" x="1366.4" y="20" textLength="12.2" clip-path="url(#terminal-2859007979-line-0)">
+</text><text class="terminal-2859007979-r3" x="0" y="44.4" textLength="146.4" clip-path="url(#terminal-2859007979-line-1)">nvidia_nim&#160;&#160;</text><text class="terminal-2859007979-r2" x="146.4" y="44.4" textLength="231.8" clip-path="url(#terminal-2859007979-line-1)">&#160;NVIDIA&#160;NIM&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r4" x="378.2" y="44.4" textLength="146.4" clip-path="url(#terminal-2859007979-line-1)">allowed&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r2" x="524.6" y="44.4" textLength="622.2" clip-path="url(#terminal-2859007979-line-1)">&#160;no&#160;key:&#160;https://build.nvidia.com/settings/api-keys</text><text class="terminal-2859007979-r2" x="1366.4" y="44.4" textLength="12.2" clip-path="url(#terminal-2859007979-line-1)">
+</text><text class="terminal-2859007979-r2" x="0" y="68.8" textLength="1305.4" clip-path="url(#terminal-2859007979-line-2)">&#160;&#160;&#160;&#160;limits:&#160;&#160;~40&#160;requests/min&#160;per&#160;account,&#160;varies&#160;by&#160;model.&#160;No&#160;credits&#160;since&#160;Sept&#160;2025.&#160;Phone&#160;verification.</text><text class="terminal-2859007979-r2" x="1366.4" y="68.8" textLength="12.2" clip-path="url(#terminal-2859007979-line-2)">
+</text><text class="terminal-2859007979-r2" x="0" y="93.2" textLength="951.6" clip-path="url(#terminal-2859007979-line-3)">&#160;&#160;&#160;&#160;privacy:&#160;Free&#160;trial&#160;endpoints;&#160;prompts&#160;may&#160;be&#160;logged&#160;or&#160;used&#160;for&#160;training.</text><text class="terminal-2859007979-r2" x="1366.4" y="93.2" textLength="12.2" clip-path="url(#terminal-2859007979-line-3)">
+</text><text class="terminal-2859007979-r3" x="0" y="117.6" textLength="146.4" clip-path="url(#terminal-2859007979-line-4)">kilo&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r2" x="146.4" y="117.6" textLength="231.8" clip-path="url(#terminal-2859007979-line-4)">&#160;Kilo&#160;Gateway&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r4" x="378.2" y="117.6" textLength="146.4" clip-path="url(#terminal-2859007979-line-4)">allowed&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r2" x="524.6" y="117.6" textLength="305" clip-path="url(#terminal-2859007979-line-4)">&#160;anonymous,&#160;no&#160;key&#160;needed</text><text class="terminal-2859007979-r2" x="1366.4" y="117.6" textLength="12.2" clip-path="url(#terminal-2859007979-line-4)">
+</text><text class="terminal-2859007979-r2" x="0" y="142" textLength="1122.4" clip-path="url(#terminal-2859007979-line-5)">&#160;&#160;&#160;&#160;limits:&#160;&#160;~200&#160;requests/hour&#160;per&#160;IP,&#160;no&#160;signup&#160;needed.&#160;The&#160;free&#160;model&#160;list&#160;rotates&#160;often.</text><text class="terminal-2859007979-r2" x="1366.4" y="142" textLength="12.2" clip-path="url(#terminal-2859007979-line-5)">
+</text><text class="terminal-2859007979-r2" x="0" y="166.4" textLength="658.8" clip-path="url(#terminal-2859007979-line-6)">&#160;&#160;&#160;&#160;privacy:&#160;Free&#160;models&#160;may&#160;log&#160;and&#160;train&#160;on&#160;prompts.</text><text class="terminal-2859007979-r2" x="1366.4" y="166.4" textLength="12.2" clip-path="url(#terminal-2859007979-line-6)">
+</text><text class="terminal-2859007979-r3" x="0" y="190.8" textLength="146.4" clip-path="url(#terminal-2859007979-line-7)">open_router&#160;</text><text class="terminal-2859007979-r2" x="146.4" y="190.8" textLength="231.8" clip-path="url(#terminal-2859007979-line-7)">&#160;OpenRouter&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r4" x="378.2" y="190.8" textLength="146.4" clip-path="url(#terminal-2859007979-line-7)">allowed&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2859007979-r2" x="524.6" y="190.8" textLength="427" clip-path="url(#terminal-2859007979-line-7)">&#160;no&#160;key:&#160;https://openrouter.ai/keys</text><text class="terminal-2859007979-r2" x="1366.4" y="190.8" textLength="12.2" clip-path="url(#terminal-2859007979-line-7)">
+</text><text class="terminal-2859007979-r2" x="0" y="215.2" textLength="1366.4" clip-path="url(#terminal-2859007979-line-8)">&#160;&#160;&#160;&#160;limits:&#160;&#160;20&#160;req/min;&#160;50&#160;req/day&#160;shared&#160;by&#160;all&#160;:free&#160;models&#160;(1,000/day&#160;after&#160;a&#160;one-time&#160;$10&#160;purchase).&#160;Failed</text><text class="terminal-2859007979-r2" x="1366.4" y="215.2" textLength="12.2" clip-path="url(#terminal-2859007979-line-8)">
+</text><text class="terminal-2859007979-r2" x="0" y="239.6" textLength="146.4" clip-path="url(#terminal-2859007979-line-9)">calls&#160;count.</text><text class="terminal-2859007979-r2" x="1366.4" y="239.6" textLength="12.2" clip-path="url(#terminal-2859007979-line-9)">
+</text><text class="terminal-2859007979-r2" x="0" y="264" textLength="793" clip-path="url(#terminal-2859007979-line-10)">&#160;&#160;&#160;&#160;privacy:&#160;Per&#160;model;&#160;many&#160;free&#160;endpoints&#160;may&#160;train&#160;on&#160;prompts.</text><text class="terminal-2859007979-r2" x="1366.4" y="264" textLength="12.2" clip-path="url(#terminal-2859007979-line-10)">
+</text>
+    </g>
+    </g>
+</svg>

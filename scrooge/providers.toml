@@ -1,0 +1,50 @@
+# Free cloud providers known to Scrooge McToken. Ids match free-claude-code (FCC) provider ids.
+# Limits were checked on 2026-12-09 from public sources; providers change them without notice.
+# free_model_pattern: a model id must match it (regex) to count as free. No pattern = never free.
+
+[nvidia_nim]
+name = "NVIDIA NIM"
+key_env = "NVIDIA_NIM_API_KEY"
+key_url = "https://build.nvidia.com/settings/api-keys"
+models_url = "https://integrate.api.nvidia.com/v1/models"
+free_model_pattern = ".*"
+limits = "~40 requests/min per account, varies by model. No credits since Sept 2025. Phone verification."
+privacy = "Free trial endpoints; prompts may be logged or used for training."
+
+[kilo]
+name = "Kilo Gateway"
+key_env = "KILO_API_KEY"
+key_optional = true
+key_url = "https://app.kilo.ai"
+models_url = "https://api.kilo.ai/api/gateway/models"
+free_model_pattern = "(:free|/free)$"
+limits = "~200 requests/hour per IP, no signup needed. The free model list rotates often."
+privacy = "Free models may log and train on prompts."
+
+[open_router]
+name = "OpenRouter"
+key_env = "OPENROUTER_API_KEY"
+key_url = "https://openrouter.ai/keys"
+models_url = "https://openrouter.ai/api/v1/models"
+free_model_pattern = "(:free|^openrouter/free)$"
+limits = "20 req/min; 50 req/day shared by all :free models (1,000/day after a one-time $10 purchase). Failed calls count."
+privacy = "Per model; many free endpoints may train on prompts."
+
+# Listed for reference, not on the default allowlist (see docs/AUDIT-DESIGN.md).
+[groq]
+name = "Groq"
+key_env = "GROQ_API_KEY"
+key_url = "https://console.groq.com/keys"
+models_url = "https://api.groq.com/openai/v1/models"
+free_model_pattern = ".*"
+limits = "~8K tokens/min and ~200K tokens/day on large models: too small for Claude Code's prompt."
+privacy = "See Groq terms."
+
+[gemini]
+name = "Google AI Studio"
+key_env = "GEMINI_API_KEY"
+key_url = "https://aistudio.google.com/apikey"
+models_url = ""
+free_model_pattern = "flash"
+limits = "~20 req/day on Flash, ~500 on Flash-Lite (free tier). Too few for an agent."
+privacy = "Free-tier prompts may be used to improve Google products."

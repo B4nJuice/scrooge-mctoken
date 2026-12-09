@@ -1,0 +1,83 @@
+# The Scrooge toolkit: token savers and capabilities wired into Claude Code automatically.
+# `scrooge install` installs what is missing and enables each tool for the project
+# (or for every session with `scrooge install --global`). Toggle with `scrooge tools enable|disable <id>`.
+#
+# kind = "plugin": a Claude Code plugin, installed with `claude plugin install --scope project|user`
+# kind = "mcp":    an MCP server, registered with `claude mcp add --scope project|user`
+# kind = "hook":   a PreToolUse hook merged into .claude/settings.json
+# kind = "cli":    a command Scrooge and its panel call; nothing to register
+# needs:   commands that must exist first (installed by Scrooge when `install` is given)
+# skill_url: a SKILL.md downloaded from upstream at install time (not copied into this repo)
+
+[ponytail]
+name = "Ponytail"
+what = "Lazy-senior-dev mode: smallest complete change, far less generated code"
+kind = "plugin"
+plugin = "ponytail"
+marketplace = "DietrichGebert/ponytail"
+needs = ["node"]
+
+[rtk]
+name = "RTK (Rust Token Killer)"
+what = "Rewrites shell commands so their output reaches Claude compressed (git, tests, ls, grep...)"
+kind = "hook"
+needs = ["rtk"]
+hook_matcher = "Bash"
+hook_command = "rtk hook claude"
+install_sh = "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh"
+install_win = "winget install rtk-ai.rtk"
+
+[context-mode]
+name = "context-mode"
+what = "Runs data-heavy tool output in a local sandbox; only what Claude asks for enters context"
+kind = "plugin"
+plugin = "context-mode"
+marketplace = "mksglu/context-mode"
+needs = ["node"]
+
+[code-graph]
+name = "Code graph (codebase-memory-mcp)"
+what = "Tree-sitter knowledge graph of the repo: query symbols and callers instead of reading files"
+kind = "plugin"
+plugin = "codebase-memory"
+marketplace = "DeusData/codebase-memory-mcp"
+needs = ["node"]
+
+[read-guard]
+name = "Big-read guard"
+what = "Blocks whole-file reads of huge files; asks for a line range or a search first"
+kind = "hook"
+hook_matcher = "Read"
+hook_command = "scrooge readguard"
+
+[sculta]
+name = "Sculta (3D modelling)"
+what = "Pure-Rust headless 3D modelling for agents: parts, booleans, STL/STEP/GLB export, previews"
+kind = "mcp"
+needs = ["node"]
+mcp_command = "npx"
+mcp_args = ["-y", "-p", "sculta-3d", "sculta-mcp"]
+skill_url = "https://raw.githubusercontent.com/wrong-nebula/sculta/main/SKILL.md"
+
+[obscura]
+name = "Obscura (AI browser)"
+what = "Rust headless browser for agents (~30 MB): fetch, render JS, scrape, CDP for Puppeteer/Playwright"
+kind = "mcp"
+needs = ["obscura"]
+mcp_command = "obscura"
+mcp_args = ["mcp"]
+skill_url = "https://raw.githubusercontent.com/FelipeOFF/obscura-skill/main/SKILL.md"
+release = "https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-{arch}-{os}.{ext}"
+
+[ccusage]
+name = "ccusage"
+what = "Reads Claude Code's local logs to measure real token use (feeds `scrooge usage` and the panel)"
+kind = "cli"
+needs = ["node"]
+
+[panel]
+name = "Scrooge panel"
+what = "Live side panel, /scrooge slash commands and toasts inside Claude Code"
+kind = "plugin"
+plugin = "scrooge-mctoken"
+marketplace = "{toolkit}/.."   # this repo (or the installed copy) is the marketplace

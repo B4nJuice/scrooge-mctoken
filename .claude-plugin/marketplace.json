@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "scrooge-mctoken",
+  "description": "Scrooge McToken: Claude architects, a free cloud model codes, Claude reviews.",
+  "owner": { "name": "Scrooge McToken contributors", "url": "https://github.com/B4nJuice/scrooge-mctoken" },
+  "plugins": [
+    {
+      "name": "scrooge-mctoken",
+      "description": "Live panel, slash commands and toasts for Scrooge McToken: delegation progress, tokens, providers, toolkit.",
+      "source": "./plugin",
+      "category": "productivity"
+    }
+  ]
+}
