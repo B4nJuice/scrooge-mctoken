@@ -20,6 +20,10 @@ disallowed_tools = [
   "Bash(git push:*)", "Bash(git reset --hard:*)", "Bash(git clean:*)",
   "Bash(rm -rf:*)", "Bash(sudo:*)", "WebFetch", "WebSearch",
 ]
+# "free" = free models only; "adaptive" = Sonnet allowed when chosen per task or when every free model failed
+mode = "free"
+# Paid model to use in adaptive mode (Claude Sonnet via the user's own login)
+paid_model = "claude-sonnet-5-5"
 
 [safety]
 # Providers whose free models may be used. See providers.toml for what "free" means per provider.

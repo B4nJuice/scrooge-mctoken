@@ -34,7 +34,7 @@ flowchart LR
 3. `scrooge` starts a second, headless Claude Code (the **coder**). Through [free-claude-code](https://github.com/alishahryar1/free-claude-code) (FCC), it runs on a free cloud model. It edits your files and runs your tests.
 4. The architect gets a compact report: the coder's summary, **every shell command it actually ran with ✓/✗**, and the diff stat. It reviews `git diff` on the files that matter, then asks for corrections with `scrooge delegate --fix "..."` until the work is right.
 
-A project-level hook stops the architect from editing source files itself, so the coding work stays with the free model.
+Project-level hooks stop the architect from changing source files itself, by any route: `Edit`/`Write` are blocked, and any source file a shell or MCP call changes (redirects, `sed -i`, scripts…) is put back from a snapshot taken just before the call. The coding work stays with the free model.
 
 ## The toolkit: every token saver, wired in automatically
 
@@ -67,9 +67,9 @@ A project-level hook stops the architect from editing source files itself, so th
 The `panel` tool installs a Claude Code plugin (in [`plugin/`](plugin/)).
 
 - **A live overlay above the prompt**, always on (`/scrooge` hides or shows it):
+  - who is working now: Claude (paid) or the free model, with the delegation's elapsed time, steps, last command (✓/✗) and rate-limits;
+  - a table for this chat, today, 7 days, 30 days and all time: Claude tokens and cost (ccusage, and this session's own turns), free-coder tokens, and the estimated saving (free tokens at your average Claude rate);
   - the coder model and its fallbacks, edit guard, proxy state;
-  - the running delegation: elapsed time, steps, tokens, last command (✓/✗), rate-limits;
-  - tokens today: Claude, read by ccusage, versus the free coder;
   - safety warnings, plus refresh, guard and hide buttons.
   Providers and the toolkit: `/scrooge providers`, `/scrooge tools`.
 - **Slash commands:**
@@ -132,7 +132,7 @@ Then just ask Claude Code for a feature or a fix. Kilo's free gateway works **wi
 | File | Change |
 |---|---|
 | `CLAUDE.md` | Adds a short architect section between `<!-- scrooge:start/end -->` markers. Your content is untouched. |
-| `.claude/settings.json` | **Merges** the `PreToolUse` hooks (edit guard, read guard, RTK) and 3 allow rules. Backup in `.scrooge/backup/`. Invalid JSON aborts the install with nothing changed. |
+| `.claude/settings.json` | **Merges** the hooks (edit guard, the snapshot guard around Bash and MCP calls, read guard, RTK) and 3 allow rules. Backup in `.scrooge/backup/`. Invalid JSON aborts the install with nothing changed. |
 | `.claude/skills/scrooge/SKILL.md` | Delegation procedure, loaded only when Claude needs it (cheaper than putting it in CLAUDE.md). |
 | `.gitignore` | Adds `.scrooge/` (specs, reports, logs). |
 | `.mcp.json`, `.claude/skills/<tool>/`, `enabledPlugins` | The toolkit's MCP servers, skills and plugins (project scope). |
@@ -262,7 +262,7 @@ Most of the coder's input is Claude Code's own system prompt and tool schemas, s
 - **Two processes, by design.** FCC replaces the whole backend of a Claude Code process, and your subscription cannot be routed through it. So the architect and the coder are separate sessions linked by `scrooge`, not a model-tier split inside one session.
 - **Free models are weaker than Opus.** Expect correction rounds on harder tasks. The architect's review is what keeps quality up.
 - **Free tiers change without notice.** Several disappeared in 2026. Limits in this README are documented values, not guarantees.
-- **The edit guard is a guardrail, not a sandbox.** It blocks the architect's `Edit`/`Write` tools, but a determined model could still write files through Bash.
+- **The edit guard is a guardrail, not a sandbox.** It blocks `Edit`/`Write` and restores source files changed by Bash or MCP calls inside the git project, but it cannot see files outside the repository, gitignored files, or a background process that writes after the call returned. While a delegation runs, all changes are taken as the coder's.
 - **Tested on Linux (aarch64).** The Windows and macOS installers are written for those platforms but have not been run on them yet. Reports are welcome.
 
 ## Uninstall

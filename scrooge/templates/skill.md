@@ -48,3 +48,11 @@ Exit codes: 0 done, 1 coder failed or ran out of turns, 2 configuration/safety r
 
 ## 6. Report to the user
 Changes (files), verification actually run, known gaps. Keep it short.
+
+## Tier (adaptive mode only)
+When `scrooge set mode adaptive` is set, the `--tier` flag controls which model runs:
+- `--tier free` — free chain only (default when mode is `free`)
+- `--tier sonnet` — paid Sonnet directly (via your Claude Code login)
+- `--tier auto` (default) — free chain first; if the final status is QUOTA, ERROR or INCOMPLETE, one more attempt on Sonnet
+
+Use `--tier sonnet` when the task is small and you are waiting, or subtle (security, concurrency, tricky logic), or a free run failed twice on it. Otherwise `--tier auto`. Never `sonnet` for bulk or mechanical work.

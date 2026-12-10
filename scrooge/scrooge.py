@@ -27,8 +27,12 @@ HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
 IS_WIN = os.name == "nt"
 MARK_START, MARK_END = "<!-- scrooge:start -->", "<!-- scrooge:end -->"
-HOOK_CMD = "scrooge guard"
-HOOK_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
+# (event, matcher, command). Edit tools are blocked outright; anything that can run code (shell, MCP tools)
+# is wrapped in a snapshot so source files it changes are put back.
+SNAP_MATCHER = "Bash|PowerShell|mcp__.*"
+GUARD_HOOKS = [("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit", "scrooge guard"),
+               ("PreToolUse", SNAP_MATCHER, "scrooge snapguard pre"),
+               ("PostToolUse", SNAP_MATCHER, "scrooge snapguard post")]
 PERMS = ["Bash(scrooge delegate:*)", "Bash(scrooge last:*)", "Bash(scrooge health:*)"]
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_QUOTA = 0, 1, 2, 3
@@ -173,6 +177,31 @@ def chain(cfg: dict) -> list[str]:
     return list(dict.fromkeys([c["model"], *c.get("fallbacks", [])]))
 
 
+def plan_tiers(mode: str, tier: str) -> list[str]:
+    """Return the list of model tiers to try: "free", "sonnet", or both.
+    Raises Fatal for invalid combinations."""
+    if mode == "free":
+        if tier == "sonnet":
+            raise Fatal("Sonnet needs adaptive mode: the user runs `scrooge set mode adaptive`")
+        if tier not in ("free", "auto"):
+            raise Fatal(f"Unknown tier: {tier!r} (free, sonnet, auto)")
+        return ["free"]
+    if mode == "adaptive":
+        if tier == "free":
+            return ["free"]
+        if tier == "sonnet":
+            return ["sonnet"]
+        if tier == "auto":
+            return ["free", "sonnet"]
+        raise Fatal(f"Unknown tier: {tier!r} (free, sonnet, auto)")
+    raise Fatal(f"Unknown mode: {mode!r} (free, adaptive)")
+
+
+def needs_sonnet(status: str) -> bool:
+    """Return True if Sonnet fallback should be attempted after a free run."""
+    return status in ("QUOTA", "ERROR", "INCOMPLETE")
+
+
 def is_free(ref: str, cfg: dict, prov: dict | None = None) -> bool:
     prov = prov if prov is not None else provider_table(cfg)
     p, _, model = ref.partition("/")
@@ -261,6 +290,13 @@ def coder_env() -> dict:
     return env
 
 
+def paid_coder_env() -> dict:
+    """Environment for paid Claude runs: user's login (keep ANTHROPIC_*), no proxy, no FCC env."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    env.update(SCROOGE_ROLE="coder")
+    return env
+
+
 def parse_stream(lines, log, on_update=None) -> dict:
     """Read Claude Code stream-json events; keep only what the report needs."""
     res: dict = {"commands": [], "result": None, "session": None, "other": [], "steps": 0}
@@ -307,31 +343,49 @@ def write_live(path: Path | None, **data) -> None:
 
 
 def run_coder(root: Path, prompt: str, model: str, cfg: dict, session: str | None, log_path: Path,
-              live: Path | None = None, task: str = "") -> dict:
+              live: Path | None = None, task: str = "", paid: bool = False) -> dict:
     c = cfg["coder"]
-    exe = fcc_bin("fcc-claude")
-    if not exe:
-        raise Fatal("fcc-claude not found. Install free-claude-code: uv tool install free-claude-code")
-    CODER_HOME.mkdir(parents=True, exist_ok=True)
-    cmd = [exe, "-p", "--model", model, "--output-format", "stream-json", "--verbose",
-           "--permission-mode", "acceptEdits", "--max-turns", str(c["max_turns"]),
-           "--append-system-prompt", (TEMPLATES / "coder-prompt.md").read_text(encoding="utf-8")]
+    paid_model = cfg["coder"].get("paid_model", "claude-sonnet-5-5")
+
+    # Shared flags for BOTH free and paid runs (including --append-system-prompt)
+    shared = [
+        "-p", "--output-format", "stream-json", "--verbose",
+        "--permission-mode", "acceptEdits", "--max-turns", str(c["max_turns"]),
+        "--append-system-prompt", (TEMPLATES / "coder-prompt.md").read_text(encoding="utf-8"),
+    ]
     if c.get("allowed_tools"):
-        cmd += ["--allowedTools", ",".join(c["allowed_tools"])]
+        shared += ["--allowedTools", ",".join(c["allowed_tools"])]
     if c.get("disallowed_tools"):
-        cmd += ["--disallowedTools", ",".join(c["disallowed_tools"])]
+        shared += ["--disallowedTools", ",".join(c["disallowed_tools"])]
     if session:
-        cmd += ["--resume", session]
+        shared += ["--resume", session]
+
+    if paid:
+        exe = shutil.which("claude")
+        if not exe:
+            raise Fatal("claude not found. Install Claude Code: npm install -g @anthropic-ai/claude-code")
+        cmd = [exe, *shared, "--model", paid_model]
+        env = paid_coder_env()
+        display_model = f"claude/{paid_model}"
+    else:
+        exe = fcc_bin("fcc-claude")
+        if not exe:
+            raise Fatal("fcc-claude not found. Install free-claude-code: uv tool install free-claude-code")
+        CODER_HOME.mkdir(parents=True, exist_ok=True)
+        cmd = [exe, *shared, "--model", model]
+        env = coder_env()
+        display_model = model
+
     started = time.time()
-    proc = subprocess.Popen(cmd, cwd=root, env=coder_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     timer = threading.Timer(c["timeout_minutes"] * 60, proc.kill)
     timer.start()
     try:
-        proc.stdin.write(prompt)  # prompt via stdin: no argv length limits, nothing in `ps`
+        proc.stdin.write(prompt)
         proc.stdin.close()
         def update(r: dict) -> None:
-            write_live(live, state="running", task=task, model=model, started=started, steps=r["steps"],
+            write_live(live, state="running", task=task, model=display_model, started=started, steps=r["steps"],
                        commands=[[c[:120], p] for c, p in r["commands"][-8:]])
         update({"steps": 0, "commands": []})
         with open(log_path, "a", encoding="utf-8") as log:
@@ -339,9 +393,31 @@ def run_coder(root: Path, prompt: str, model: str, cfg: dict, session: str | Non
         proc.wait()
     finally:
         timer.cancel()
-    res.update(exit=proc.returncode, seconds=round(time.time() - started), model=model)
+    res.update(exit=proc.returncode, seconds=round(time.time() - started), model=display_model)
     res["session"] = res["session"] or session
+    res["paid"] = paid
     return res
+
+
+def run_free_chain(root: Path, prompt: str, models: list[str], cfg: dict, session: str | None,
+                   log_path: Path, live: Path | None, task: str) -> tuple[list[dict], str, str | None]:
+    """Run the free model chain. Returns (attempts, final_status, final_session)."""
+    attempts = []
+    status = "QUOTA"
+    for model in models:
+        res = run_coder(root, prompt, model, cfg, session, log_path, live, task, paid=False)
+        attempts.append(res)
+        session = res["session"]
+        if res.get("result") is None:
+            status = "ERROR"
+            break
+        if provider_failure(res):
+            prompt = ("Continue the task from where you stopped "
+                      "(the previous model became unavailable).") if session else prompt
+            continue
+        status = "OK" if not res.get("is_error") and res.get("subtype") == "success" else "INCOMPLETE"
+        break
+    return attempts, status, session
 
 
 def provider_failure(res: dict) -> bool:
@@ -375,9 +451,14 @@ def build_report(status: str, task: str, base: str, attempts: list[dict], diffst
         out.append("attempts: " + " → ".join(
             f"{a['model']} ({'unavailable' if provider_failure(a) else 'ran'})" for a in attempts))
     if status == "QUOTA":
-        out += ["", "Every free model in the chain is rate-limited or unavailable. Stopped.",
-                "No paid fallback was attempted. Wait, add a key (`scrooge key nvidia_nim`), or `scrooge switch` model.",
-                "Do NOT implement the task yourself: tell the user."]
+        any_paid = any(a.get("paid") for a in attempts)
+        if any_paid:
+            out += ["", "Every model, Sonnet included, is unavailable or rate-limited. Stopped.",
+                    "Do NOT implement the task yourself: tell the user."]
+        else:
+            out += ["", "Every free model in the chain is rate-limited or unavailable. Stopped.",
+                    "No paid fallback was attempted. Wait, add a key (`scrooge key nvidia_nim`), or `scrooge switch` model.",
+                    "Do NOT implement the task yourself: tell the user."]
     summary = (last.get("result") or "").strip()
     if status == "ERROR":
         summary = summary or "\n".join(last.get("other", [])[-10:]) or "The coder exited without a result."
@@ -412,13 +493,26 @@ def cmd_delegate(a) -> int:
     for d in ("reports", "logs", "tasks"):
         (sd / d).mkdir(parents=True, exist_ok=True)
     last_file = sd / "last.json"
+    mode = cfg["coder"].get("mode", "free")
+    tiers = plan_tiers(mode, a.tier)
+    paid_model = cfg["coder"].get("paid_model", "claude-sonnet-5-5")
+
+    # Default models for free tier; --model overrides in non-fix path
+    models = chain(cfg)
+
     if a.fix:
         if not last_file.exists():
             raise Fatal("No previous task to fix. Run `scrooge delegate <spec>` first.")
         last = json.loads(last_file.read_text(encoding="utf-8"))
         task, base, before, session = last["task"], last["base"], set(last["untracked_before"]), last.get("session")
+        last_paid = last.get("paid", False)
         prompt = (f"The architect reviewed your changes and asks for these corrections:\n\n{a.fix}\n\n"
                   "Apply them, rerun the relevant tests, and reply in the same short format.")
+        # Determine which tier to run for --fix
+        if last_paid:
+            runs = ["sonnet"]  # paid fix: resume saved session
+        else:
+            runs = ["free"]    # free fix: free tier only
     else:
         if not a.spec:
             raise Fatal("Give a spec file, `-` for stdin, or --fix \"...\".")
@@ -427,34 +521,56 @@ def cmd_delegate(a) -> int:
             raise Fatal("The spec is empty.")
         task, base, before, session = time.strftime("%Y%m%d-%H%M%S"), git_base(root), set(untracked(root)), None
         prompt = spec
-    models = [a.model] if a.model else chain(cfg)
-    if a.model and not is_free(a.model, cfg):
-        raise Fatal(f"{a.model!r} is not a free model on the allowlist.")
+
+        # If --model is specified, it overrides the free chain (only allowed in free tier)
+        if a.model:
+            if not is_free(a.model, cfg):
+                raise Fatal(f"{a.model!r} is not a free model on the allowlist.")
+            models = [a.model]
+        # else: models already = chain(cfg)
+
+        runs = tiers  # for first run: free, sonnet, or both
+
     log_path = sd / "logs" / f"{task}.jsonl"
     attempts, status = [], "QUOTA"
-    for model in models:
-        res = run_coder(root, prompt, model, cfg, session, log_path, sd / "live.json", task)
-        attempts.append(res)
-        session = res["session"]
-        if res.get("result") is None:
-            status = "ERROR"
-            break
-        if provider_failure(res):
-            prompt = "Continue the task from where you stopped (the previous model became unavailable)." if session else prompt
-            continue
-        status = "OK" if not res.get("is_error") and res.get("subtype") == "success" else "INCOMPLETE"
-        break
+    original_prompt = prompt
+    sonnet_prefix = ("A previous attempt by another model may have left partial changes: "
+                     "check `git diff` first and finish or fix them.\n\n")
+
+    for tier in runs:
+        if tier == "sonnet" and attempts and not needs_sonnet(status):
+            break  # free tier succeeded, skip Sonnet
+
+        if tier == "free":
+            att, status, session = run_free_chain(root, prompt, models, cfg, session, log_path, sd / "live.json", task)
+            attempts += att
+        else:  # tier == "sonnet"
+            if attempts:
+                # Fallback after free: fresh session, no resume, with prefix
+                session, prompt = None, sonnet_prefix + original_prompt
+            res = run_coder(root, prompt, paid_model, cfg, session, log_path, sd / "live.json", task, paid=True)
+            attempts.append(res)
+            session = res["session"]
+            if res.get("result") is None:
+                status = "ERROR"
+            elif provider_failure(res):
+                status = "QUOTA"
+            else:
+                status = "OK" if not res.get("is_error") and res.get("subtype") == "success" else "INCOMPLETE"
+
     diffstat = git(root, "diff", "--stat", base)
     new_files = [f for f in untracked(root) if f not in before]
     report = build_report(status, task, base, attempts, diffstat, new_files, cfg)
     (sd / "reports" / f"{task}.md").write_text(report + "\n", encoding="utf-8")
+    last_paid = attempts[-1].get("paid", False) if attempts else False
     last_file.write_text(json.dumps({"task": task, "base": base, "untracked_before": sorted(before),
-                                     "session": session, "status": status}, indent=1), encoding="utf-8")
+                                     "session": session, "status": status, "paid": last_paid}, indent=1),
+                         encoding="utf-8")
     tokens = {k: sum((x.get("tokens") or {}).get(k, 0) for x in attempts) for k in ("input", "output")}
     event = {"ts": time.time(), "project": str(root), "task": task, "status": status,
              "model": attempts[-1]["model"] if attempts else None, "fix": bool(a.fix),
              "rate_limited": [x["model"] for x in attempts if provider_failure(x)],
-             "seconds": sum(x.get("seconds", 0) for x in attempts), "coder_tokens": tokens}
+             "seconds": sum(x.get("seconds", 0) for x in attempts), "coder_tokens": tokens, "paid": last_paid}
     write_live(sd / "live.json", state="done", **{k: v for k, v in event.items() if k != "ts"}, finished=event["ts"])
     HISTORY.parent.mkdir(parents=True, exist_ok=True)
     with open(HISTORY, "a", encoding="utf-8") as f:
@@ -474,6 +590,10 @@ def cmd_last(a) -> int:
 
 # ---------------------------------------------------------------- guard hook
 
+def is_editable(rel: str, cfg: dict) -> bool:
+    return rel.startswith(".scrooge/") or any(fnmatch.fnmatch(rel, g) for g in cfg["architect"].get("editable_globs", []))
+
+
 def guard_decision(root: Path | None, file_path: str, cfg: dict, env: dict) -> tuple[bool, str]:
     if env.get("SCROOGE_ROLE") == "coder" or not cfg["architect"].get("enforce_no_edit", True):
         return True, ""
@@ -485,7 +605,7 @@ def guard_decision(root: Path | None, file_path: str, cfg: dict, env: dict) -> t
         rel = p.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return True, ""  # outside the project: not ours to police
-    if any(fnmatch.fnmatch(rel, g) for g in cfg["architect"].get("editable_globs", [])):
+    if is_editable(rel, cfg):
         return True, ""
     return False, (f"Scrooge McToken: the architect does not edit source files ({rel}). "
                    "Write a spec in .scrooge/tasks/ and run `scrooge delegate <spec>`, or "
@@ -507,6 +627,97 @@ def cmd_guard(a) -> int:
         print(msg, file=sys.stderr)
         return 2  # exit 2 = block the tool call and show the reason to Claude
     return EXIT_OK
+
+
+GUARD_OFF = re.compile(r"scrooge\s+set\s+guard\s+off|scrooge\s+set\s+mode|enforce_no_edit\s*=\s*false|mode\s*=\s*[\"']adaptive[\"']", re.I)
+
+
+def tree_snapshot(root: Path) -> str:
+    """The working tree (tracked and untracked, ignored files left out) as a git tree id. The real index is untouched."""
+    # shortcut: hashes every untracked, non-ignored file; a repo with big unignored build output gets slow calls.
+    # copy2 preserves mtime so git's racy-entry check works; copyfile would give a fresh mtime and skip re-stat.
+    with tempfile.TemporaryDirectory() as d:
+        idx = Path(d) / "index"
+        real = root / git(root, "rev-parse", "--git-path", "index")
+        if real.is_file():
+            shutil.copy2(real, idx)  # keep index mtime so git re-checks racy entries on same-size, same-second edits
+        env = {**os.environ, "GIT_INDEX_FILE": str(idx)}
+        run = lambda *args: subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True)
+        if run("add", "-A").returncode:
+            return ""
+        r = run("write-tree")
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def snap_changes(root: Path, before: str, after: str, cfg: dict) -> list[tuple[str, str]]:
+    """(status, path) of the source files that differ between two snapshots; editable paths left out."""
+    out = git(root, "diff", "--no-renames", "--name-status", before, after)
+    rows = [l.split("\t", 1) for l in out.splitlines() if "\t" in l]
+    return [(st, path) for st, path in rows if not is_editable(path, cfg)]
+
+
+def snap_restore(root: Path, before: str, changes: list[tuple[str, str]]) -> None:
+    """Put every changed path back as it was in `before`: files it created go, the rest come back."""
+    added = [path for st, path in changes if st == "A"]
+    back = [path for st, path in changes if st != "A"]
+    for path in added:
+        (root / path).unlink(missing_ok=True)
+    if back:
+        subprocess.run(["git", "restore", f"--source={before}", "--worktree", "--", *back], cwd=root,
+                       capture_output=True)
+
+
+def delegation_seen(root: Path, since: float) -> bool:
+    """True when a `scrooge delegate` ran during the call: the free coder's edits are not Claude's."""
+    live = root / ".scrooge" / "live.json"
+    try:
+        return live.stat().st_mtime >= since or json.loads(live.read_text(encoding="utf-8")).get("state") == "running"
+    except (OSError, ValueError):
+        return False
+
+
+def cmd_snapguard(a) -> int:
+    """PreToolUse/PostToolUse around shell and MCP calls: source files the architect changed are restored."""
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        return EXIT_OK
+    if os.environ.get("SCROOGE_ROLE") == "coder":
+        return EXIT_OK
+    root = project_root(Path(data.get("cwd") or os.getcwd()))
+    if not root:
+        return EXIT_OK
+    snap = root / ".scrooge" / "snap" / (re.sub(r"[^\w-]", "_", data.get("tool_use_id") or "call") + ".json")
+    if a.phase == "pre":
+        cfg = load_config(root)
+        if not cfg["architect"].get("enforce_no_edit", True):
+            return EXIT_OK
+        if GUARD_OFF.search(json.dumps(data.get("tool_input") or {})):
+            print("Scrooge McToken: the architect may not turn the edit guard off. Only the user can "
+                  "(/scrooge-guard off, or `! scrooge set guard off`).", file=sys.stderr)
+            return 2
+        tree = tree_snapshot(root)
+        if tree:
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(json.dumps({"tree": tree, "ts": time.time(), "head": git(root, "rev-parse", "HEAD")}),
+                            encoding="utf-8")
+        return EXIT_OK
+    try:
+        rec = json.loads(snap.read_text(encoding="utf-8"))
+        snap.unlink()
+    except (OSError, ValueError):
+        return EXIT_OK  # no snapshot: guard off when the call started, or not a git project
+    if delegation_seen(root, rec["ts"]) or git(root, "rev-parse", "HEAD") != rec["head"]:
+        return EXIT_OK  # the coder worked, or git moved HEAD (checkout, pull, commit): not a hand edit
+    changes = snap_changes(root, rec["tree"], tree_snapshot(root), load_config(root))
+    if not changes:
+        return EXIT_OK
+    snap_restore(root, rec["tree"], changes)
+    paths = ", ".join(path for _, path in changes[:8]) + (" …" if len(changes) > 8 else "")
+    print(f"Scrooge McToken: that call changed source files ({paths}); they were put back. The architect does not "
+          "write code, by any route (Edit, shell redirects, sed -i, scripts, MCP tools). Write a spec in "
+          ".scrooge/tasks/ and run `scrooge delegate <spec>`, or `scrooge delegate --fix \"...\"`.", file=sys.stderr)
+    return 2
 
 
 # ---------------------------------------------------------------- project install
@@ -531,15 +742,14 @@ def _hook_cmds(h: dict) -> set[str]:
     return {x.get("command") for x in h.get("hooks", [])}
 
 
-def settings_merge(s: dict, hooks: list[tuple[str, str]] | None = None, perms: list[str] | None = None) -> dict:
-    """Add our PreToolUse hooks and allow rules to a settings dict, keeping everything else."""
-    hooks = [(HOOK_MATCHER, HOOK_CMD)] if hooks is None else hooks
-    pre = s.setdefault("hooks", {}).setdefault("PreToolUse", [])
-    for matcher, cmd in hooks:
-        if not any(cmd in _hook_cmds(h) for h in pre):
-            pre.append({"matcher": matcher, "hooks": [{"type": "command", "command": cmd}]})
-    if not pre:
-        del s["hooks"]["PreToolUse"]
+def settings_merge(s: dict, hooks: list[tuple[str, str, str]] | None = None, perms: list[str] | None = None) -> dict:
+    """Add our (event, matcher, command) hooks and allow rules to a settings dict, keeping everything else."""
+    hooks = GUARD_HOOKS if hooks is None else hooks
+    s.setdefault("hooks", {})
+    for event, matcher, cmd in hooks:
+        lst = s["hooks"].setdefault(event, [])
+        if not any(cmd in _hook_cmds(h) for h in lst):
+            lst.append({"matcher": matcher, "hooks": [{"type": "command", "command": cmd}]})
     if not s["hooks"]:
         del s["hooks"]
     perms = PERMS if perms is None else perms
@@ -551,14 +761,14 @@ def settings_merge(s: dict, hooks: list[tuple[str, str]] | None = None, perms: l
 
 def settings_unmerge(s: dict, cmds: set[str] | None = None, perms: list[str] | None = None) -> dict:
     """Remove exactly the hooks (by command) and allow rules Scrooge added."""
-    cmds = {HOOK_CMD} | {t.get("hook_command") for t in load_tools().values() if t.get("hook_command")} \
-        if cmds is None else cmds
+    cmds = {c for *_, c in GUARD_HOOKS} | {t.get("hook_command") for t in load_tools().values()
+                                            if t.get("hook_command")} if cmds is None else cmds
     perms = PERMS if perms is None else perms
     hooks = s.get("hooks", {})
-    if "PreToolUse" in hooks:
-        hooks["PreToolUse"] = [h for h in hooks["PreToolUse"] if not _hook_cmds(h) & cmds]
-        if not hooks["PreToolUse"]:
-            del hooks["PreToolUse"]
+    for event in list(hooks):
+        hooks[event] = [h for h in hooks[event] if not _hook_cmds(h) & cmds]
+        if not hooks[event]:
+            del hooks[event]
     if "hooks" in s and not s["hooks"]:
         del s["hooks"]
     allow = s.get("permissions", {}).get("allow")
@@ -684,9 +894,9 @@ def remove_tool(tid: str, tool: dict, scope: str, base: Path) -> None:
         shutil.rmtree(base / ".claude" / "skills" / tid, ignore_errors=True)
 
 
-def tool_hooks(ids: list[str]) -> list[tuple[str, str]]:
+def tool_hooks(ids: list[str]) -> list[tuple[str, str, str]]:
     tools = load_tools()
-    return [(tools[t]["hook_matcher"], tools[t]["hook_command"]) for t in ids if tools[t].get("hook_command")]
+    return [("PreToolUse", tools[t]["hook_matcher"], tools[t]["hook_command"]) for t in ids if tools[t].get("hook_command")]
 
 
 def apply_tools(ids: list[str], scope: str, base: Path, do_install: bool) -> list[str]:
@@ -772,7 +982,7 @@ def cmd_install(a) -> int:
     skill.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(TEMPLATES / "skill.md", skill)
     active = apply_tools(ids, "project", root, do_install=True)  # plugin installs write settings.json themselves
-    hooks = [(HOOK_MATCHER, HOOK_CMD)] + tool_hooks(active)
+    hooks = GUARD_HOOKS + tool_hooks(active)
     edit_settings(settings, lambda d: settings_merge(d, hooks))
     gi = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
     if ".scrooge/" not in gi.splitlines():
@@ -833,7 +1043,7 @@ def uninstall_global(a) -> int:
     keep = set(manifest.get("markets_before", []))
 
     def clean(d: dict) -> dict:
-        d = settings_unmerge(d, {c for _, c in tool_hooks(ids)}, perms=[])
+        d = settings_unmerge(d, {c for *_, c in tool_hooks(ids)}, perms=[])
         markets = d.get("extraKnownMarketplaces")
         if isinstance(markets, dict):
             for name in [m for m in markets if m not in keep]:
@@ -926,7 +1136,7 @@ def cmd_tools(a) -> int:
                 edit_settings(USER_SETTINGS, lambda d: settings_merge(d, tool_hooks(sorted(ids)), perms=[]))
             elif a.id in ids:
                 remove_tool(a.id, tools[a.id], "user", Path.home())
-                edit_settings(USER_SETTINGS, lambda d: settings_unmerge(d, {c for _, c in tool_hooks([a.id])}, perms=[]))
+                edit_settings(USER_SETTINGS, lambda d: settings_unmerge(d, {c for *_, c in tool_hooks([a.id])}, perms=[]))
                 ids.discard(a.id)
             GLOBAL_MANIFEST.write_text(json.dumps({"tools": sorted(ids)}), encoding="utf-8")
         elif root and (mf := root / ".scrooge" / "install.json").exists():
@@ -935,10 +1145,10 @@ def cmd_tools(a) -> int:
             settings = root / ".claude" / "settings.json"
             if a.action == "enable":
                 ids |= set(apply_tools([a.id], "project", root, do_install=True))
-                edit_settings(settings, lambda d: settings_merge(d, [(HOOK_MATCHER, HOOK_CMD)] + tool_hooks(sorted(ids))))
+                edit_settings(settings, lambda d: settings_merge(d, GUARD_HOOKS + tool_hooks(sorted(ids))))
             elif a.id in ids:
                 remove_tool(a.id, tools[a.id], "project", root)
-                edit_settings(settings, lambda d: settings_unmerge(d, {c for _, c in tool_hooks([a.id])}, perms=[]))
+                edit_settings(settings, lambda d: settings_unmerge(d, {c for *_, c in tool_hooks([a.id])}, perms=[]))
                 ids.discard(a.id)
             m["tools"] = sorted(ids)
             mf.write_text(json.dumps(m, indent=1), encoding="utf-8")
@@ -1221,7 +1431,26 @@ def cmd_proxy(a) -> int:
     return EXIT_OK
 
 
-def status_data(root: Path | None) -> dict:
+def coder_periods(hist: list[dict], since: float | None = None, now: float | None = None) -> dict:
+    """Free-coder runs and tokens per period. Days are local calendar days, as ccusage counts Claude's.
+    Paid runs (Sonnet) are excluded: they count as Claude spend, not free coder tokens."""
+    lt = time.localtime(now or time.time())
+    starts = {k: time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - back, 0, 0, 0, 0, 0, -1))
+              for k, back in (("today", 0), ("7d", 6), ("30d", 29))}
+    starts["all"] = 0.0
+    if since is not None:
+        starts["chat"] = since
+    out = {}
+    for k, t in starts.items():
+        rows = [h for h in hist if h["ts"] >= t and not h.get("paid", False)]
+        out[k] = {"runs": len(rows), "ok": sum(h["status"] == "OK" for h in rows),
+                  "rate_limited": sum(len(h.get("rate_limited", [])) for h in rows),
+                  "coder_tokens_in": sum(h.get("coder_tokens", {}).get("input", 0) for h in rows),
+                  "coder_tokens_out": sum(h.get("coder_tokens", {}).get("output", 0) for h in rows)}
+    return out
+
+
+def status_data(root: Path | None, since: float | None = None) -> dict:
     cfg = load_config(root)
     prov, env = provider_table(cfg), read_env(FCC_ENV)
     tools = load_tools()
@@ -1231,9 +1460,7 @@ def status_data(root: Path | None) -> dict:
     enabled = enabled_tools(cfg)
     hist = []
     if HISTORY.exists():
-        hist = [json.loads(l) for l in HISTORY.read_text(encoding="utf-8").splitlines()[-500:] if l.strip()]
-    day = time.time() - 86400
-    recent = [h for h in hist if h["ts"] >= day]
+        hist = [json.loads(l) for l in HISTORY.read_text(encoding="utf-8").splitlines() if l.strip()]
     live = None
     if root and (root / ".scrooge" / "live.json").exists():
         try:
@@ -1244,7 +1471,8 @@ def status_data(root: Path | None) -> dict:
         "version": VERSION,
         "project": {"root": str(root) if root else None, "installed": here is not None,
                     "guard": bool(cfg["architect"].get("enforce_no_edit", True))},
-        "coder": {"chain": chain(cfg), "max_turns": cfg["coder"]["max_turns"]},
+        "coder": {"chain": chain(cfg), "max_turns": cfg["coder"]["max_turns"],
+                  "mode": cfg["coder"].get("mode", "free"), "paid_model": cfg["coder"].get("paid_model", "claude-sonnet-5-5")},
         "proxy": {"url": FCC_URL, "up": proxy_up()},
         "safety": safety_problems(cfg),
         "providers": [{"id": pid, "name": i.get("name"), "allowed": pid in cfg["safety"]["free_providers"],
@@ -1256,23 +1484,20 @@ def status_data(root: Path | None) -> dict:
                    "missing": [n for n in tl.get("needs", []) if not (shutil.which(n) or (bin_dir() / n).exists())]}
                   for tid, tl in tools.items()],
         "live": live,
-        "today": {"runs": len(recent), "ok": sum(h["status"] == "OK" for h in recent),
-                  "rate_limited": sum(len(h.get("rate_limited", [])) for h in recent),
-                  "coder_tokens_in": sum(h.get("coder_tokens", {}).get("input", 0) for h in recent),
-                  "coder_tokens_out": sum(h.get("coder_tokens", {}).get("output", 0) for h in recent)},
+        "periods": coder_periods(hist, since),
         "history": hist[-10:],
     }
 
 
 def cmd_status(a) -> int:
-    data = status_data(project_root())
+    data = status_data(project_root(), a.since)
     if a.json:
         print(json.dumps(data))
         return EXIT_OK
     head("Scrooge McToken status")
     print(f"  coder: {' → '.join(data['coder']['chain'])}   proxy: {'up' if data['proxy']['up'] else 'down'}")
-    t = data["today"]
-    print(f"  last 24h: {t['runs']} runs, {t['ok']} OK, {t['rate_limited']} rate-limited, "
+    t = data["periods"]["today"]
+    print(f"  today: {t['runs']} runs, {t['ok']} OK, {t['rate_limited']} rate-limited, "
           f"{t['coder_tokens_in']:,} free input tokens")
     if data["live"]:
         lv = data["live"]
@@ -1292,8 +1517,13 @@ def cmd_set(a) -> int:
     elif a.key == "max-lines":
         toml_set(target, "read_guard", "max_lines", int(a.value))
         ok(f"read guard limit = {a.value} lines ({target})")
+    elif a.key == "mode":
+        if a.value not in ("free", "adaptive"):
+            raise Fatal("Usage: scrooge set mode free|adaptive [--global]")
+        toml_set(target, "coder", "mode", a.value)
+        ok(f"coder mode = {a.value} ({target})")
     else:
-        raise Fatal("Known keys: guard, max-lines")
+        raise Fatal("Known keys: guard, max-lines, mode")
     return EXIT_OK
 
 
@@ -1308,6 +1538,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("spec", nargs="?", help="spec file, or - for stdin")
     p.add_argument("--fix", help="correction instructions for the last task (continues its session)")
     p.add_argument("--model", help="use this free model for this run only")
+    p.add_argument("--tier", choices=["free", "sonnet", "auto"], default="auto",
+                   help="model tier: free (free chain only), sonnet (paid Sonnet directly), auto (free chain, then Sonnet on failure in adaptive mode)")
     p.set_defaults(fn=cmd_delegate)
     sub.add_parser("last", help="print the last delegation report").set_defaults(fn=cmd_last)
 
@@ -1330,6 +1562,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_tools)
     p = sub.add_parser("status", help="state of the coder, proxy, tools and runs")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--since", type=float, help="also count free-coder use since this Unix time (the chat's start)")
     p.set_defaults(fn=cmd_status)
     p = sub.add_parser("usage", help="Claude token usage from local logs (ccusage)")
     p.add_argument("period", nargs="?", choices=["daily", "weekly", "monthly", "session"], default="daily")
@@ -1363,12 +1596,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("proxy", help="FCC proxy status/start/stop")
     p.add_argument("action", nargs="?", choices=["status", "start", "stop"], default="status")
     p.set_defaults(fn=cmd_proxy)
-    p = sub.add_parser("set", help="config switches: guard on|off, max-lines N")
-    p.add_argument("key", choices=["guard", "max-lines"])
+    p = sub.add_parser("set", help="config switches: guard on|off, max-lines N, mode free|adaptive")
+    p.add_argument("key", choices=["guard", "max-lines", "mode"])
     p.add_argument("value")
     p.add_argument("--global", dest="globally", action="store_true")
     p.set_defaults(fn=cmd_set)
     sub.add_parser("guard", help=argparse.SUPPRESS).set_defaults(fn=cmd_guard)
+    p = sub.add_parser("snapguard", help=argparse.SUPPRESS)
+    p.add_argument("phase", choices=["pre", "post"])
+    p.set_defaults(fn=cmd_snapguard)
     sub.add_parser("readguard", help=argparse.SUPPRESS).set_defaults(fn=cmd_readguard)
 
     a = ap.parse_args(argv)

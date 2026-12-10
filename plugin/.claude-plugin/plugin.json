@@ -1,6 +1,6 @@
 {
   "name": "scrooge-mctoken",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Scrooge McToken live overlay, slash commands and toasts: delegation progress, tokens, providers, toolkit",
   "types": "./types/index.d.ts",
   "license": "MIT",
