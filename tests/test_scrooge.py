@@ -414,6 +414,31 @@ class CmdDelegate(unittest.TestCase):
         # session is 5th positional arg (root, prompt, model, cfg, session, ...)
         self.assertEqual(call_args.args[4], "free_sess_456")
 
+    def _write_paid_last(self):
+        last_file = self.root / ".scrooge" / "last.json"
+        last_file.parent.mkdir(parents=True, exist_ok=True)
+        last_file.write_text(json.dumps({"task": "20261209-120000", "base": "abcdef123456", "untracked_before": [],
+                                         "session": "saved_sess_123", "status": "OK", "paid": True}))
+
+    @patch("scrooge.run_coder")
+    def test_fix_after_paid_refused_in_free_mode(self, mock_run):
+        """--fix after a paid run, once the user is back in free mode -> refused, nothing run."""
+        self._write_paid_last()
+        (self.root / ".scrooge.toml").write_text('[coder]\nmode = "free"\n')
+        with self.assertRaises(s.Fatal) as cm:
+            self._run_delegate(self._make_fake_args(fix="fix this", spec=None, tier="auto"))
+        self.assertEqual(cm.exception.code, s.EXIT_USAGE)
+        self.assertIn("paid", str(cm.exception))
+        mock_run.assert_not_called()
+
+    @patch("scrooge.run_coder")
+    def test_fix_after_paid_refused_with_tier_free(self, mock_run):
+        """--fix --tier free after a paid run in adaptive mode -> refused, not silently run on Sonnet."""
+        self._write_paid_last()
+        with self.assertRaises(s.Fatal):
+            self._run_delegate(self._make_fake_args(fix="fix this", spec=None, tier="free"))
+        mock_run.assert_not_called()
+
 
 class SnapGuard(unittest.TestCase):
     """Shell and MCP calls: source files the architect changed come back; specs, docs and the coder's work stay."""
