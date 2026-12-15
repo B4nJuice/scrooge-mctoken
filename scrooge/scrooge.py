@@ -510,6 +510,11 @@ def cmd_delegate(a) -> int:
                   "Apply them, rerun the relevant tests, and reply in the same short format.")
         # Determine which tier to run for --fix
         if last_paid:
+            # A paid session can only be resumed on Sonnet: only when the current mode and tier still allow it.
+            if "sonnet" not in tiers:
+                raise Fatal(f"The last task ran on paid Sonnet, but paid runs are not allowed now (mode {mode!r}, "
+                            f"--tier {a.tier}). Nothing was run. Delegate a new spec to the free coder, or ask the "
+                            "user to run `scrooge set mode adaptive`.")
             runs = ["sonnet"]  # paid fix: resume saved session
         else:
             runs = ["free"]    # free fix: free tier only
